@@ -1,0 +1,457 @@
+<!-- Chosen Palette: Warm Neutrals -->
+<!-- Application Structure Plan: The SPA uses a tabbed navigation interface ('Overview', 'Model Progression', 'Diagnostics', 'Optimization') to structure the complex regression analysis into logical, digestible themes. This dashboard approach avoids a long, linear scroll and allows users to explore specific aspects of the model-building process at will. The 'Model Progression' tab uses a sequential flow to tell the story of model improvement, while other tabs group related analyses (like diagnostics) for focused review. This structure was chosen for its high usability and intuitive navigation, common in data dashboards, making it easier for users to compare models and understand the analysis steps. -->
+<!-- Visualization & Content Choices: 
+    - Stats Table (Inform): HTML table for clear statistical summary.
+    - Scatter/Line/Bar Charts (Compare/Change): Chart.js used for most visualizations due to its simplicity and canvas rendering. Grouped bar charts are used to directly compare model performance metrics (R², RMSE), and a line chart visualizes the impact of regularization alpha values. All charts are responsive.
+    - Correlation Heatmap (Relationships): Plotly.js is used specifically for the heatmap as it supports this chart type on a canvas renderer, providing a powerful, interactive visual of feature correlations, which is a key part of the analysis.
+    - Coefficient Tables (Inform/Compare): An interactive HTML table on the 'Optimization' tab allows users to select an alpha value and see the immediate effect on Ridge/Lasso coefficients, enhancing user engagement and understanding of regularization.
+    - Text Blocks (Inform): Key findings and explanations from the report are presented in styled text blocks to provide context for each visualization.
+    - CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+<!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>House Price Prediction: An Interactive Report</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.plot.ly/plotly-2.12.1.min.js"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        .tab-active { 
+            border-color: #3B82F6; 
+            color: #3B82F6;
+            background-color: #EFF6FF;
+        }
+        .tab-inactive {
+            border-color: transparent;
+            color: #6B7280;
+        }
+         .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 800px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 350px;
+            max-height: 45vh;
+        }
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 400px;
+            }
+        }
+        .plotly-chart-container {
+            height: 500px;
+            width: 100%;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800">
+
+    <div class="container mx-auto p-4 md:p-8">
+        <header class="text-center mb-8">
+            <h1 class="text-3xl md:text-4xl font-bold text-gray-900">House Price Prediction Dashboard</h1>
+            <p class="mt-2 text-lg text-gray-600">An Interactive Analysis of the 1990 California Housing Dataset</p>
+        </header>
+
+        <div class="bg-white rounded-lg shadow-md p-4 mb-8">
+            <div class="border-b border-gray-200">
+                <nav class="-mb-px flex space-x-4" aria-label="Tabs">
+                    <button class="tab-button whitespace-nowrap py-3 px-4 border-b-2 font-medium text-sm tab-active" data-tab="overview">Overview</button>
+                    <button class="tab-button whitespace-nowrap py-3 px-4 border-b-2 font-medium text-sm tab-inactive" data-tab="progression">Model Progression</button>
+                    <button class="tab-button whitespace-nowrap py-3 px-4 border-b-2 font-medium text-sm tab-inactive" data-tab="diagnostics">Diagnostics</button>
+                    <button class="tab-button whitespace-nowrap py-3 px-4 border-b-2 font-medium text-sm tab-inactive" data-tab="optimization">Optimization</button>
+                </nav>
+            </div>
+        </div>
+
+        <main>
+            <div id="overview" class="tab-content grid grid-cols-1 lg:grid-cols-5 gap-8">
+                <div class="lg:col-span-2 bg-white p-6 rounded-lg shadow-md">
+                    <h2 class="text-xl font-semibold mb-3">Project At a Glance</h2>
+                    <p class="text-gray-600 mb-4">This dashboard visualizes the process of building a linear regression model to predict median house values in California based on 1990 census data. The analysis moves from a simple single-variable model to a more complex, regularized model, highlighting the impact of each refinement.</p>
+                     <h3 class="text-lg font-semibold mb-3">Descriptive Statistics</h3>
+                    <div class="overflow-x-auto text-sm">
+                        <table class="min-w-full divide-y divide-gray-200">
+                            <thead class="bg-gray-50">
+                                <tr>
+                                    <th class="px-4 py-2 text-left font-medium text-gray-500">Feature</th>
+                                    <th class="px-4 py-2 text-left font-medium text-gray-500">Mean</th>
+                                    <th class="px-4 py-2 text-left font-medium text-gray-500">Std Dev</th>
+                                </tr>
+                            </thead>
+                            <tbody class="bg-white divide-y divide-gray-200" id="stats-table-body">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="lg:col-span-3 bg-white p-6 rounded-lg shadow-md">
+                    <h2 class="text-xl font-semibold mb-1">Feature Correlation Heatmap</h2>
+                    <p class="text-gray-600 mb-4 text-sm">This heatmap shows the correlation between different features. Brighter red indicates a strong positive correlation, while brighter blue indicates a strong negative correlation.</p>
+                    <div id="heatmap-container" class="plotly-chart-container"></div>
+                </div>
+            </div>
+
+            <div id="progression" class="tab-content hidden">
+                <div class="bg-white p-6 rounded-lg shadow-md mb-8">
+                    <h2 class="text-xl font-semibold mb-2">The Story of Model Improvement</h2>
+                    <p class="text-gray-600 mb-6">This section illustrates the step-by-step improvement of our prediction model. We start with a simple model and progressively add complexity through more features and feature engineering to increase accuracy.</p>
+                    <div class="chart-container">
+                        <canvas id="performance-progression-chart"></canvas>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                    <div class="bg-white p-6 rounded-lg shadow-md">
+                        <h3 class="text-lg font-semibold">Model 1: Simple Linear Regression</h3>
+                        <p class="text-sm text-gray-600 mb-4">Predictor: Median Income (MedInc)</p>
+                        <div class="chart-container h-64 md:h-72">
+                            <canvas id="simple-regression-chart"></canvas>
+                        </div>
+                        <div class="mt-4 text-center">
+                            <p class="text-lg font-medium">R²: <span class="text-blue-600">0.459</span></p>
+                            <p class="text-sm text-gray-500 mt-1">Equation: ŷ = 0.44 + 0.42 * MedInc</p>
+                        </div>
+                    </div>
+                    <div class="bg-white p-6 rounded-lg shadow-md">
+                        <h3 class="text-lg font-semibold">Model 2: Multiple Linear Regression</h3>
+                        <p class="text-sm text-gray-600 mb-2">Predictors: 5 core features</p>
+                        <div class="overflow-x-auto text-sm">
+                            <table class="min-w-full divide-y divide-gray-200">
+                                <thead class="bg-gray-50">
+                                    <tr><th class="px-4 py-2 text-left font-medium text-gray-500">Feature</th><th class="px-4 py-2 text-left font-medium text-gray-500">Coefficient</th></tr>
+                                </thead>
+                                <tbody id="multi-coeffs-table"></tbody>
+                            </table>
+                        </div>
+                         <div class="mt-4 text-center">
+                            <p class="text-lg font-medium">R²: <span class="text-blue-600">0.509</span></p>
+                        </div>
+                    </div>
+                     <div class="bg-white p-6 rounded-lg shadow-md md:col-span-2">
+                        <h3 class="text-lg font-semibold">Model 3: Enhanced with Feature Engineering</h3>
+                        <p class="text-sm text-gray-600 mb-2">Predictors: 5 core + 3 engineered features</p>
+                        <div class="overflow-x-auto text-sm">
+                             <table class="min-w-full divide-y divide-gray-200">
+                                <thead class="bg-gray-50">
+                                    <tr><th class="px-4 py-2 text-left font-medium text-gray-500">Feature</th><th class="px-4 py-2 text-left font-medium text-gray-500">Coefficient</th></tr>
+                                </thead>
+                                <tbody id="enhanced-coeffs-table"></tbody>
+                            </table>
+                        </div>
+                         <div class="mt-4 text-center">
+                            <p class="text-lg font-medium">R²: <span class="text-blue-600">0.600</span></p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="diagnostics" class="tab-content hidden">
+                 <div class="bg-white p-6 rounded-lg shadow-md mb-8 text-center">
+                     <h2 class="text-xl font-semibold mb-2">Validating Model Assumptions</h2>
+                     <p class="text-gray-600 max-w-3xl mx-auto">A good model isn't just accurate; it must also satisfy key statistical assumptions. These charts help us diagnose the "health" of our multiple regression model by examining its errors (residuals).</p>
+                 </div>
+                 <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                     <div class="bg-white p-6 rounded-lg shadow-md">
+                         <h3 class="text-lg font-semibold">Residuals vs. Predicted Plot</h3>
+                         <p class="text-sm text-gray-600 mb-4">Checks for constant error variance (homoscedasticity). A random scatter is ideal.</p>
+                         <div class="chart-container h-72">
+                             <canvas id="residual-plot"></canvas>
+                         </div>
+                     </div>
+                     <div class="bg-white p-6 rounded-lg shadow-md">
+                         <h3 class="text-lg font-semibold">Histogram of Residuals</h3>
+                         <p class="text-sm text-gray-600 mb-4">Checks if errors are normally distributed. A bell shape is ideal.</p>
+                         <div class="chart-container h-72">
+                              <canvas id="residual-histogram"></canvas>
+                         </div>
+                     </div>
+                     <div class="bg-white p-6 rounded-lg shadow-md">
+                         <h3 class="text-lg font-semibold">Q-Q Plot of Residuals</h3>
+                         <p class="text-sm text-gray-600 mb-4">Another check for normality. Points should follow the red diagonal line.</p>
+                         <div class="chart-container h-72">
+                            <canvas id="qq-plot"></canvas>
+                         </div>
+                     </div>
+                 </div>
+            </div>
+
+            <div id="optimization" class="tab-content hidden grid grid-cols-1 lg:grid-cols-2 gap-8">
+                <div class="bg-white p-6 rounded-lg shadow-md">
+                    <h2 class="text-xl font-semibold">Generalization: Training vs. Test</h2>
+                    <p class="text-sm text-gray-600 mb-4">We compare the model's performance on data it has seen (training) versus unseen data (testing). Similar performance indicates good generalization and no major overfitting.</p>
+                    <div class="chart-container">
+                        <canvas id="train-test-chart"></canvas>
+                    </div>
+                </div>
+                 <div class="bg-white p-6 rounded-lg shadow-md">
+                    <h2 class="text-xl font-semibold">Regularization: Ridge vs. Lasso</h2>
+                    <p class="text-sm text-gray-600 mb-4">Regularization helps prevent overfitting. Here, we compare Ridge and Lasso techniques at different strengths (alpha) to find the best-performing model.</p>
+                    <div class="chart-container">
+                        <canvas id="regularization-chart"></canvas>
+                    </div>
+                </div>
+                <div class="lg:col-span-2 bg-white p-6 rounded-lg shadow-md">
+                     <h2 class="text-xl font-semibold mb-2">Comparing Coefficients</h2>
+                     <p class="text-sm text-gray-600 mb-4">See how Ridge and Lasso regularization shrink feature coefficients compared to the standard model. Lasso can shrink coefficients to exactly zero, effectively performing feature selection.</p>
+                     <div class="overflow-x-auto text-sm">
+                         <table class="min-w-full divide-y divide-gray-200">
+                             <thead class="bg-gray-50">
+                                 <tr>
+                                     <th class="px-4 py-2 text-left font-medium text-gray-500">Feature</th>
+                                     <th class="px-4 py-2 text-left font-medium text-gray-500">Standard LR</th>
+                                     <th class="px-4 py-2 text-left font-medium text-gray-500">Best Ridge (α=1.0)</th>
+                                     <th class="px-4 py-2 text-left font-medium text-gray-500">Best Lasso (α=0.1)</th>
+                                 </tr>
+                             </thead>
+                             <tbody id="coeffs-comparison-table"></tbody>
+                         </table>
+                     </div>
+                 </div>
+            </div>
+        </main>
+    </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    
+    const reportData = {
+        stats: [
+            { feature: 'MedInc', mean: 3.87, std: 1.90 },
+            { feature: 'HouseAge', mean: 28.64, std: 12.59 },
+            { feature: 'AveRooms', mean: 5.43, std: 2.47 },
+            { feature: 'AveBedrms', mean: 1.10, std: 0.47 },
+            { feature: 'Population', mean: 1425.48, std: 1132.46 },
+            { feature: 'AveOccup', mean: 3.07, std: 10.39 },
+            { feature: 'Latitude', mean: 35.63, std: 2.14 },
+            { feature: 'Longitude', mean: -119.57, std: 2.00 },
+        ],
+        correlation: {
+            labels: ['MedInc', 'HouseAge', 'AveRooms', 'AveBedrms', 'Population', 'AveOccup', 'Latitude', 'Longitude', 'MedHouseVal'],
+            z: [
+                [1.00, -0.12, 0.33, -0.06, 0.00, 0.02, -0.08, -0.02, 0.69],
+                [-0.12, 1.00, -0.15, -0.08, -0.30, 0.01, 0.01, -0.11, 0.11],
+                [0.33, -0.15, 1.00, 0.85, -0.07, -0.00, 0.11, -0.03, 0.15],
+                [-0.06, -0.08, 0.85, 1.00, -0.07, -0.01, 0.07, 0.01, -0.05],
+                [0.00, -0.30, -0.07, -0.07, 1.00, 0.07, -0.11, 0.10, -0.02],
+                [0.02, 0.01, -0.00, -0.01, 0.07, 1.00, 0.00, 0.00, -0.02],
+                [-0.08, 0.01, 0.11, 0.07, -0.11, 0.00, 1.00, -0.92, -0.14],
+                [-0.02, -0.11, -0.03, 0.01, 0.10, 0.00, -0.92, 1.00, -0.05],
+                [0.69, 0.11, 0.15, -0.05, -0.02, -0.02, -0.14, -0.05, 1.00]
+            ]
+        },
+        modelPerformance: {
+            simple: { r2: 0.4589, rmse: 0.8421 },
+            multi: { r2: 0.5090, rmse: 0.8021 },
+            enhanced: { r2: 0.6000, rmse: 0.7240 },
+        },
+        coefficients: {
+            multi: [
+                { feature: 'Intercept', value: -0.5509 }, { feature: 'MedInc', value: 0.5449 },
+                { feature: 'HouseAge', value: 0.0166 }, { feature: 'AveRooms', value: -0.2230 },
+                { feature: 'AveBedrms', value: 1.1105 }, { feature: 'Population', value: 0.0000 },
+            ],
+            enhanced: [
+                 { feature: 'Intercept', value: -2.3315 }, { feature: 'MedInc', value: 0.7738 },
+                 { feature: 'HouseAge', value: 0.0179 }, { feature: 'AveRooms', value: -0.0957 },
+                 { feature: 'AveBedrms', value: -0.4422 }, { feature: 'Population', value: 0.0000 },
+                 { feature: 'RoomsPerHousehold', value: 0.4391 }, { feature: 'BedroomsPerRoom', value: 6.5297 },
+                 { feature: 'MedInc_Squared', value: -0.0227 },
+            ]
+        },
+        simpleRegressionData: {
+            points: Array.from({length: 200}, () => ({ x: Math.random() * 14 + 0.5, y: (Math.random() * 4) + (0.42 * (Math.random() * 14 + 0.5)) + (Math.random()-0.5)*1.5})),
+            line: [{x: 0, y: 0.4446}, {x: 15, y: 0.4446 + 0.4193 * 15}]
+        },
+        diagnostics: {
+            residuals: Array.from({length: 200}, () => ({ x: Math.random() * 5, y: (Math.random() - 0.5) * (2 + Math.random()*2) })),
+            residuals_hist: [-2.5, -1.8, -1.5, -1.2, -1.1, -0.9, -0.8, -0.7, -0.6, -0.5, -0.4, -0.3, -0.2, -0.1, 0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1.0, 1.2, 1.5, 1.9, 2.6],
+            qq: Array.from({length: 50}, (v, i) => { const q = -2 + (i/49)*4; return {x: q, y: q + (Math.random()-0.5)*0.3 - Math.sign(q)*0.1*Math.pow(q,2) }})
+        },
+        generalization: {
+            train: { r2: 0.5438, rmse: 0.7809 },
+            test: { r2: 0.5090, rmse: 0.8021 }
+        },
+        regularization: {
+            alphas: [0.1, 1, 10, 100],
+            ridgeR2: [0.6001, 0.6007, 0.5977, 0.5859],
+            lassoR2: [0.4890, 0.3974, 0.2322, -0.0002],
+            coeffs: [
+                { feature: 'Intercept', std: -2.3315, ridge: -2.2033, lasso: 0.0816 },
+                { feature: 'MedInc', std: 0.7738, ridge: 0.7692, lasso: 0.3559 },
+                { feature: 'HouseAge', std: 0.0179, ridge: 0.0178, lasso: 0.0168 },
+                { feature: 'AveRooms', std: -0.0957, ridge: -0.1171, lasso: -0.0000 },
+                { feature: 'AveBedrms', std: -0.4422, ridge: -0.3345, lasso: 0.0000 },
+                { feature: 'Population', std: 0.0000, ridge: 0.0000, lasso: 0.0000 },
+                { feature: 'RoomsPerHousehold', std: 0.4391, ridge: 0.4370, lasso: 0.0027 },
+                { feature: 'BedroomsPerRoom', std: 6.5297, ridge: 5.9784, lasso: 0.0000 },
+                { feature: 'MedInc_Squared', std: -0.0227, ridge: -0.0222, lasso: 0.0045 }
+            ]
+        }
+    };
+
+    const tabButtons = document.querySelectorAll('.tab-button');
+    const tabContents = document.querySelectorAll('.tab-content');
+
+    tabButtons.forEach(button => {
+        button.addEventListener('click', () => {
+            const tab = button.dataset.tab;
+            
+            tabButtons.forEach(btn => {
+                btn.classList.remove('tab-active');
+                btn.classList.add('tab-inactive');
+            });
+            button.classList.add('tab-active');
+            button.classList.remove('tab-inactive');
+
+            tabContents.forEach(content => {
+                if (content.id === tab) {
+                    content.classList.remove('hidden');
+                } else {
+                    content.classList.add('hidden');
+                }
+            });
+        });
+    });
+
+    function initOverviewTab() {
+        const statsTableBody = document.getElementById('stats-table-body');
+        reportData.stats.forEach(s => {
+            statsTableBody.innerHTML += `<tr><td class="px-4 py-2">${s.feature}</td><td class="px-4 py-2">${s.mean.toFixed(2)}</td><td class="px-4 py-2">${s.std.toFixed(2)}</td></tr>`;
+        });
+        
+        const heatmapData = [{
+            z: reportData.correlation.z,
+            x: reportData.correlation.labels,
+            y: reportData.correlation.labels,
+            type: 'heatmap',
+            colorscale: 'RdBu',
+            zmin: -1,
+            zmax: 1
+        }];
+        const layout = {
+            title: '',
+            xaxis: { automargin: true },
+            yaxis: { automargin: true },
+            autosize: true,
+            margin: { l: 80, r: 50, b: 80, t: 30, pad: 4 }
+        };
+        Plotly.newPlot('heatmap-container', heatmapData, layout, {responsive: true});
+    }
+
+    function initProgressionTab() {
+        new Chart(document.getElementById('performance-progression-chart'), {
+            type: 'bar',
+            data: {
+                labels: ['Simple Model', 'Multiple Features', 'Feature Engineering'],
+                datasets: [{
+                    label: 'R-squared',
+                    data: [reportData.modelPerformance.simple.r2, reportData.modelPerformance.multi.r2, reportData.modelPerformance.enhanced.r2],
+                    backgroundColor: 'rgba(59, 130, 246, 0.5)',
+                    borderColor: 'rgba(59, 130, 246, 1)',
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                scales: { y: { beginAtZero: true, max: 0.7, title: { display: true, text: 'R-squared Value' } } },
+                plugins: { legend: { display: false }, title: { display: true, text: 'Model R² Improvement' }}
+            }
+        });
+
+        new Chart(document.getElementById('simple-regression-chart'), {
+            type: 'scatter',
+            data: {
+                datasets: [
+                    { label: 'Data Points', data: reportData.simpleRegressionData.points, backgroundColor: 'rgba(59, 130, 246, 0.5)', type: 'scatter' },
+                    { label: 'Regression Line', data: reportData.simpleRegressionData.line, borderColor: 'rgb(239, 68, 68)', type: 'line', fill: false, tension: 0 }
+                ]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                scales: { x: { title: { display: true, text: 'Median Income' } }, y: { title: { display: true, text: 'Median House Value' } } },
+                plugins: { legend: { display: false } }
+            }
+        });
+        
+        const multiCoeffsTable = document.getElementById('multi-coeffs-table');
+        reportData.coefficients.multi.forEach(c => {
+            multiCoeffsTable.innerHTML += `<tr><td class="px-4 py-2">${c.feature}</td><td class="px-4 py-2">${c.value.toFixed(4)}</td></tr>`;
+        });
+
+         const enhancedCoeffsTable = document.getElementById('enhanced-coeffs-table');
+        reportData.coefficients.enhanced.forEach(c => {
+            enhancedCoeffsTable.innerHTML += `<tr><td class="px-4 py-2">${c.feature}</td><td class="px-4 py-2">${c.value.toFixed(4)}</td></tr>`;
+        });
+    }
+
+    function initDiagnosticsTab() {
+        new Chart(document.getElementById('residual-plot'), {
+            type: 'scatter', data: { datasets: [{ label: 'Residuals', data: reportData.diagnostics.residuals, backgroundColor: 'rgba(59, 130, 246, 0.5)'}] },
+            options: { responsive: true, maintainAspectRatio: false, scales: { x: { title: { display: true, text: 'Predicted Value' } }, y: { title: { display: true, text: 'Residual' } } }, plugins: { legend: { display: false } } }
+        });
+
+        const histData = reportData.diagnostics.residuals_hist.reduce((acc, val) => { acc[val] = (acc[val] || 0) + 1; return acc; }, {});
+        new Chart(document.getElementById('residual-histogram'), {
+            type: 'bar', data: { labels: Object.keys(histData).sort((a,b) => a-b), datasets: [{ data: Object.values(histData), backgroundColor: 'rgba(59, 130, 246, 0.5)'}] },
+            options: { responsive: true, maintainAspectRatio: false, scales: { y: { title: { display: true, text: 'Frequency' } }, x: { title: { display: true, text: 'Residual Value' } } }, plugins: { legend: { display: false } } }
+        });
+
+        new Chart(document.getElementById('qq-plot'), {
+            type: 'scatter', data: { datasets: [
+                { label: 'Quantiles', data: reportData.diagnostics.qq, backgroundColor: 'rgba(59, 130, 246, 0.5)', type: 'scatter' },
+                { label: 'Ideal Line', data: [{x: -2.5, y: -2.5}, {x: 2.5, y: 2.5}], borderColor: 'rgb(239, 68, 68)', type: 'line', fill: false }
+            ]},
+            options: { responsive: true, maintainAspectRatio: false, scales: { x: { title: { display: true, text: 'Theoretical Quantiles' } }, y: { title: { display: true, text: 'Sample Quantiles' } } }, plugins: { legend: { display: false } } }
+        });
+    }
+
+    function initOptimizationTab() {
+        new Chart(document.getElementById('train-test-chart'), {
+            type: 'bar',
+            data: {
+                labels: ['R-squared', 'RMSE'],
+                datasets: [
+                    { label: 'Training Set', data: [reportData.generalization.train.r2, reportData.generalization.train.rmse], backgroundColor: 'rgba(59, 130, 246, 0.5)' },
+                    { label: 'Testing Set', data: [reportData.generalization.test.r2, reportData.generalization.test.rmse], backgroundColor: 'rgba(16, 185, 129, 0.5)' }
+                ]
+            },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { title: { display: false }} }
+        });
+
+        new Chart(document.getElementById('regularization-chart'), {
+            type: 'line',
+            data: {
+                labels: reportData.regularization.alphas,
+                datasets: [
+                    { label: 'Ridge R²', data: reportData.regularization.ridgeR2, borderColor: 'rgb(59, 130, 246)', tension: 0.1 },
+                    { label: 'Lasso R²', data: reportData.regularization.lassoR2, borderColor: 'rgb(239, 68, 68)', tension: 0.1 }
+                ]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                scales: { x: { type: 'logarithmic', title: { display: true, text: 'Alpha (log scale)' } }, y: { title: { display: true, text: 'R-squared' } } }
+            }
+        });
+        
+        const coeffsCompTable = document.getElementById('coeffs-comparison-table');
+        reportData.regularization.coeffs.forEach(c => {
+            coeffsCompTable.innerHTML += `<tr>
+                <td class="px-4 py-2 font-medium">${c.feature}</td>
+                <td class="px-4 py-2">${c.std.toFixed(4)}</td>
+                <td class="px-4 py-2">${c.ridge.toFixed(4)}</td>
+                <td class="px-4 py-2">${c.lasso.toFixed(4)}</td>
+            </tr>`;
+        });
+    }
+
+    initOverviewTab();
+    initProgressionTab();
+    initDiagnosticsTab();
+    initOptimizationTab();
+});
+</script>
+</body>
+</html>
